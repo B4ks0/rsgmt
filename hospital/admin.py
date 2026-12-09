@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.urls import reverse
+from django.utils.html import format_html
 from .models import (
     Specialization, Department, Doctor, Patient, DoctorSchedule,
     ScheduleException, Appointment, AppointmentHistory,
@@ -41,6 +43,17 @@ class AppointmentAdmin(admin.ModelAdmin):
     list_display = ["patient_display", "doctor", "appointment_date", "status", "booked_at"]
     list_filter = ["status", "type"]
     search_fields = ["patient__full_name", "full_name", "phone"]
+    exclude = ["ktp_photo"]
+    readonly_fields = ["ktp_photo_link"]
+
+    @admin.display(description="Foto KTP")
+    def ktp_photo_link(self, obj):
+        if not obj or not obj.pk or not obj.ktp_photo:
+            return "-"
+        return format_html(
+            '<a href="{}" target="_blank" rel="noopener">Lihat foto KTP (khusus staf)</a>',
+            reverse("backend_appointment_ktp", args=[obj.pk]),
+        )
 
     def patient_display(self, obj):
         return obj.patient.full_name if obj.patient else obj.full_name

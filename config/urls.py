@@ -17,7 +17,8 @@ Including another URLconf
 from django.contrib import admin
 from django.conf import settings
 from django.conf.urls.static import static
-from django.urls import include, path
+from django.http import Http404
+from django.urls import include, path, re_path
 
 admin.site.site_header = "Backend RS Gunung Maria Tomohon"
 admin.site.site_title = "Admin Portal RS Gunung Maria"
@@ -28,5 +29,15 @@ urlpatterns = [
     path("", include("hospital.urls")),
 ]
 
+# File upload (/media/) HANYA disajikan oleh Django saat DEBUG=True (pengembangan lokal).
+# Di produksi, web server boleh menyajikan /media/ untuk gambar publik (berita, dokter, slide, dll.),
+# tetapi /media/ktp_photos/ WAJIB diblokir; foto KTP hanya bisa dilihat staf lewat
+# /dashboard/appointments/<id>/ktp/ (lihat hospital.views.backend_appointment_ktp).
 if settings.DEBUG:
+    def _ktp_media_blocked(request, path=""):
+        raise Http404("Foto KTP tidak disajikan secara publik.")
+
+    urlpatterns += [
+        re_path(r"^%sktp_photos/(?P<path>.*)$" % settings.MEDIA_URL.lstrip("/"), _ktp_media_blocked),
+    ]
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

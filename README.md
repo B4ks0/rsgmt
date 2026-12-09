@@ -67,6 +67,16 @@ Tangkapan layar diambil dari aplikasi yang dijalankan secara lokal dengan data c
 
 ---
 
+## Privasi dan Keamanan Data
+
+- **Repositori ini tidak berisi data pasien nyata.** Contoh foto KTP dan file cadangan database lama sudah dihapus dari seluruh riwayat Git.
+- **Gunakan hanya data dummy untuk demo dan pengujian**, misalnya data dari skrip `seed*.py`. Jangan pernah meng-commit foto KTP, dump database (`*.sql`, `*.sqlite3`, `*_backup*.json`), folder `media/`, atau file `.env`; semuanya sudah tercantum di `.gitignore`.
+- Foto KTP yang diunggah (`media/ktp_photos/`) **tidak boleh disajikan langsung oleh web server**. Staf melihatnya hanya lewat dashboard (`/dashboard/appointments/<id>/ktp/`), yang mewajibkan login staf.
+- Formulir pendaftaran publik meminta persetujuan penggunaan data dan memvalidasi NIK (tepat 16 angka).
+- **Sistem ini masih prototipe.** Sebelum dipakai di lingkungan produksi rumah sakit, sistem wajib melalui tinjauan keamanan, pengujian menyeluruh, dan persetujuan resmi dari pihak RS Gunung Maria Tomohon.
+
+---
+
 ## Tech Stack
 
 | Komponen | Teknologi |
@@ -287,7 +297,7 @@ rsgmt/
 │       ├── css/site.css           # CSS kustom frontend
 │       ├── img/                   # Gambar statis
 │       └── img/kerjasama/        # Logo mitra
-├── media/                         # Upload runtime (foto dokter, KTP)
+├── media/                         # Upload runtime (foto dokter, KTP) — di-ignore, jangan di-commit
 ├── slideshow/                     # Gambar slideshow beranda (1.png – N.png)
 ├── .env.example                   # Template environment
 ├── requirements.txt               # Dependensi Python
@@ -382,7 +392,10 @@ ContactMessage  (independen)
 
 ## Deployment dengan Docker
 
+Isi dulu `DB_PASSWORD` di file `.env` (salin dari `.env.example`); Docker Compose tidak lagi menyimpan password di `docker-compose.yml`.
+
 ```bash
+cp .env.example .env   # lalu ubah DB_PASSWORD dan SECRET_KEY
 docker-compose up --build
 ```
 

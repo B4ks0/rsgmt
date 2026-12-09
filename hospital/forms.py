@@ -1,15 +1,63 @@
+import re
+
 from django import forms
 from django.db.models import Count
 
 from .models import Appointment, ContactMessage, Department, Doctor, ScheduleException
 
 
-class AppointmentForm(forms.ModelForm):
+# ── Validasi upload gambar (berlaku untuk semua form) ──────────────────────
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG"}
+MAX_IMAGE_UPLOAD_SIZE = 2 * 1024 * 1024  # 2 MB
+
+
+def validate_image_upload(value):
+    """Hanya izinkan JPG/PNG dengan ukuran maksimal 2 MB."""
+    if value is None or not hasattr(value, "size"):
+        return
+    if value.size > MAX_IMAGE_UPLOAD_SIZE:
+        raise forms.ValidationError("Ukuran gambar maksimal 2 MB.")
+    name = (getattr(value, "name", "") or "").lower()
+    ext = name[name.rfind("."):] if "." in name else ""
+    if ext not in ALLOWED_IMAGE_EXTENSIONS:
+        raise forms.ValidationError("Format gambar harus JPG atau PNG.")
+    image = getattr(value, "image", None)  # diisi oleh forms.ImageField setelah Pillow memverifikasi file
+    if image is not None and (image.format or "").upper() not in ALLOWED_IMAGE_FORMATS:
+        raise forms.ValidationError("Isi file bukan gambar JPG atau PNG yang valid.")
+
+
+class ImageUploadValidationMixin:
+    """Tambahkan validate_image_upload ke setiap ImageField pada form."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            if isinstance(field, forms.ImageField):
+                if validate_image_upload not in field.validators:
+                    field.validators.append(validate_image_upload)
+                field.widget.attrs.setdefault("accept", "image/jpeg,image/png")
+
+
+NIK_PATTERN = re.compile(r"\d{16}")
+CONSENT_LABEL = (
+    "Saya menyetujui data saya digunakan untuk keperluan pendaftaran "
+    "di RS Gunung Maria Tomohon."
+)
+
+
+class AppointmentForm(ImageUploadValidationMixin, forms.ModelForm):
     is_new_patient = forms.TypedChoiceField(
         coerce=lambda x: x == 'True',
         choices=((False, 'Sudah Pernah'), (True, 'Baru Pertama Kali')),
         widget=forms.RadioSelect(attrs={"class": "form-check-input"}),
         label="Apakah Anda sudah pernah berobat di RS Gunung Maria Tomohon?"
+    )
+    consent = forms.BooleanField(
+        required=True,
+        label=CONSENT_LABEL,
+        error_messages={"required": "Anda harus menyetujui penggunaan data untuk melanjutkan pendaftaran."},
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
 
     def __init__(self, *args, **kwargs):
@@ -17,6 +65,9 @@ class AppointmentForm(forms.ModelForm):
         for name, field in self.fields.items():
             base = "form-select" if name in {"department", "doctor"} else "form-control"
             field.widget.attrs.setdefault("class", base)
+        self.fields["national_id"].widget.attrs.update({
+            "inputmode": "numeric", "pattern": "[0-9]{16}", "maxlength": "16",
+        })
         self.fields["full_name"].required = True
         self.fields["national_id"].required = True
         self.fields["phone"].required = True
@@ -39,11 +90,10 @@ class AppointmentForm(forms.ModelForm):
         return date
 
     def clean_national_id(self):
-        national_id = (self.cleaned_data.get("national_id") or "").strip()
-        digits = "".join(filter(str.isdigit, national_id))
-        if len(digits) != 16:
-            raise forms.ValidationError("NIK harus terdiri dari 16 angka.")
-        return digits
+        national_id = re.sub(r"\s+", "", self.cleaned_data.get("national_id") or "")
+        if not NIK_PATTERN.fullmatch(national_id):
+            raise forms.ValidationError("NIK harus terdiri dari tepat 16 angka.")
+        return national_id
 
     def clean(self):
         cleaned_data = super().clean()
@@ -79,7 +129,6 @@ class AppointmentForm(forms.ModelForm):
             "phone",
             "email",
             "is_new_patient",
-            "ktp_photo",
             "department",
             "doctor",
             "preferred_date",
@@ -91,7 +140,7 @@ class AppointmentForm(forms.ModelForm):
         }
 
 
-class ContactForm(forms.ModelForm):
+class ContactForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -103,7 +152,7 @@ class ContactForm(forms.ModelForm):
         widgets = {"message": forms.Textarea(attrs={"rows": 5})}
 
 
-class BackendAppointmentForm(forms.ModelForm):
+class BackendAppointmentForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -116,7 +165,8 @@ class BackendAppointmentForm(forms.ModelForm):
     
     class Meta:
         model = Appointment
-        fields = "__all__"
+        # Foto KTP tidak diedit lewat form; dilihat lewat tautan terproteksi (backend_appointment_ktp).
+        exclude = ["ktp_photo"]
         widgets = {
             "appointment_date": forms.DateInput(attrs={"type": "date"}),
             "preferred_date": forms.DateInput(attrs={"type": "date"}),
@@ -129,7 +179,7 @@ class BackendAppointmentForm(forms.ModelForm):
 from .models import Doctor, DoctorSchedule
 from django.forms import inlineformset_factory
 
-class BackendDoctorForm(forms.ModelForm):
+class BackendDoctorForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -147,7 +197,7 @@ class BackendDoctorForm(forms.ModelForm):
             "bio": forms.Textarea(attrs={"rows": 3}),
         }
 
-class DoctorScheduleForm(forms.ModelForm):
+class DoctorScheduleForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -184,7 +234,7 @@ DoctorScheduleFormSet = inlineformset_factory(
 
 from .models import Department
 
-class BackendDepartmentForm(forms.ModelForm):
+class BackendDepartmentForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -208,7 +258,7 @@ class BackendDepartmentForm(forms.ModelForm):
 
 from .models import Article, Facility, FooterLink, FooterSection, FooterSetting, HomeArticleFeature, McuPackage, News, Partner, Slide
 
-class BackendNewsForm(forms.ModelForm):
+class BackendNewsForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -236,7 +286,7 @@ class BackendNewsForm(forms.ModelForm):
         }
 
 
-class BackendMcuPackageForm(forms.ModelForm):
+class BackendMcuPackageForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -274,7 +324,7 @@ class BackendMcuPackageForm(forms.ModelForm):
         }
 
 
-class BackendArticleForm(forms.ModelForm):
+class BackendArticleForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -301,7 +351,7 @@ class BackendArticleForm(forms.ModelForm):
         }
 
 
-class BackendHomeArticleFeatureForm(forms.ModelForm):
+class BackendHomeArticleFeatureForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["article"].queryset = Article.objects.filter(is_published=True).order_by("-created_at")
@@ -341,7 +391,7 @@ class BackendHomeArticleFeatureForm(forms.ModelForm):
         }
 
 
-class BackendFacilityForm(forms.ModelForm):
+class BackendFacilityForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -370,7 +420,7 @@ class BackendFacilityForm(forms.ModelForm):
         }
 
 
-class BackendPartnerForm(forms.ModelForm):
+class BackendPartnerForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -404,7 +454,7 @@ class BackendPartnerForm(forms.ModelForm):
         }
 
 
-class BackendSlideForm(forms.ModelForm):
+class BackendSlideForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -431,7 +481,7 @@ class BackendSlideForm(forms.ModelForm):
         }
 
 
-class BackendFooterSettingForm(forms.ModelForm):
+class BackendFooterSettingForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -457,7 +507,7 @@ class BackendFooterSettingForm(forms.ModelForm):
         }
 
 
-class BackendFooterSectionForm(forms.ModelForm):
+class BackendFooterSectionForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -482,7 +532,7 @@ class BackendFooterSectionForm(forms.ModelForm):
         }
 
 
-class BackendFooterLinkForm(forms.ModelForm):
+class BackendFooterLinkForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
@@ -514,7 +564,7 @@ class BackendFooterLinkForm(forms.ModelForm):
 
 from .models import Patient
 
-class BackendPatientForm(forms.ModelForm):
+class BackendPatientForm(ImageUploadValidationMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():

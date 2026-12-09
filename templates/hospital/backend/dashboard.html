@@ -548,21 +548,39 @@ async function qmodalSave() {
     // Update tampilan di tabel
     const cell = document.getElementById('dash-qcell-' + qmodalApptId);
     if (cell) {
-      cell.innerHTML =
-        '<div class="d-flex flex-column align-items-center gap-1">' +
-        '<span class="fw-bold fs-5 text-success" id="dash-qbadge-' + qmodalApptId + '">' + data.queue_number + '</span>' +
-        '<button class="dash-edit-btn" onclick="openQueueModal(\'' + qmodalApptId + '\',\'' +
-          (document.getElementById('qmodal-name').textContent.replace(/'/g,"\\'" ) ) + '\',\'' +
-          (document.getElementById('qmodal-doctor').textContent.replace(/'/g,"\\'" ) ) + '\',\'' +
-          data.queue_number + '\')">' +
-        '<i class="bi bi-pencil-square me-1"></i>Edit</button></div>';
+      // Dibangun lewat DOM: nama pasien berasal dari formulir publik, jadi jangan disisipkan sebagai HTML.
+      const apptId = qmodalApptId;
+      const patientName = document.getElementById('qmodal-name').textContent;
+      const doctorName = document.getElementById('qmodal-doctor').textContent;
+      const queueNumber = String(data.queue_number);
+      const wrap = document.createElement('div');
+      wrap.className = 'd-flex flex-column align-items-center gap-1';
+      const badge = document.createElement('span');
+      badge.className = 'fw-bold fs-5 text-success';
+      badge.id = 'dash-qbadge-' + apptId;
+      badge.textContent = queueNumber;
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'dash-edit-btn';
+      const icon = document.createElement('i');
+      icon.className = 'bi bi-pencil-square me-1';
+      editBtn.append(icon, 'Edit');
+      editBtn.addEventListener('click', () => openQueueModal(apptId, patientName, doctorName, queueNumber));
+      wrap.append(badge, editBtn);
+      cell.replaceChildren(wrap);
     }
 
     // Toast sukses
     const t = document.createElement('div');
     t.className = 'alert alert-success shadow position-fixed bottom-0 end-0 m-4 rounded-4';
     t.style.cssText = 'z-index:9999;min-width:280px;font-size:.85rem;';
-    t.innerHTML = '<i class="bi bi-check-circle-fill me-2"></i>No. Antrian <strong>' + data.queue_number + '</strong> berhasil disimpan! Sekarang klik <strong>Kirim WA</strong>.';
+    const tIcon = document.createElement('i');
+    tIcon.className = 'bi bi-check-circle-fill me-2';
+    const tNum = document.createElement('strong');
+    tNum.textContent = String(data.queue_number);
+    const tWa = document.createElement('strong');
+    tWa.textContent = 'Kirim WA';
+    t.append(tIcon, 'No. Antrian ', tNum, ' berhasil disimpan! Sekarang klik ', tWa, '.');
     document.body.appendChild(t);
     setTimeout(() => { t.style.opacity='0'; t.style.transition='opacity .4s'; setTimeout(()=>t.remove(),400); }, 4000);
   }

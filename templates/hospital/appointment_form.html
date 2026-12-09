@@ -259,6 +259,14 @@
                 <div class="col-sm-8 fw-semibold fst-italic" id="sumNote">-</div>
               </div>
 
+              <div class="form-check mb-2 p-3 border rounded bg-light">
+                {{ form.consent }}
+                <label class="form-check-label ms-1" for="{{ form.consent.id_for_label }}">
+                  {{ form.consent.label }} <span class="text-danger">*</span>
+                </label>
+                {% for e in form.consent.errors %}<div class="text-danger small mt-1">{{ e }}</div>{% endfor %}
+              </div>
+
               <div class="d-flex flex-column flex-sm-row gap-2 mt-4 pt-3 border-top">
                 <button class="btn btn-success px-4" type="submit" id="btnSubmitFinal">
                   <i class="bi bi-check-circle me-2"></i>Kirim Pendaftaran
@@ -407,7 +415,7 @@
         const draft = {};
         for (const [key, value] of formData.entries()) {
           // ignore csrf token and empty values
-          if (key !== 'csrfmiddlewaretoken' && value.trim() !== '') {
+          if (key !== 'csrfmiddlewaretoken' && key !== 'consent' && value.trim() !== '') {
              draft[key] = value;
           }
         }
@@ -443,6 +451,15 @@
         } catch (e) {
           console.error("Failed to parse draft", e);
         }
+      }
+
+      // Persetujuan data wajib dicentang sebelum formulir bisa dikirim (server juga memvalidasi).
+      const consentBox = document.getElementById('{{ form.consent.id_for_label }}');
+      const btnSubmitFinal = document.getElementById('btnSubmitFinal');
+      if (consentBox && btnSubmitFinal) {
+        const syncConsent = () => { btnSubmitFinal.disabled = !consentBox.checked; };
+        consentBox.addEventListener('change', syncConsent);
+        syncConsent();
       }
 
       // Bind the autosave trigger
@@ -570,14 +587,24 @@
               .then(data => {
                 docField.disabled = false;
                 docField.title = "";
-                let html = '<option value="">---------</option>';
+                // Bangun <option> lewat DOM (textContent) agar nama dokter tidak ditafsirkan sebagai HTML.
+                const resetOptions = () => {
+                  docField.replaceChildren();
+                  const blank = document.createElement('option');
+                  blank.value = '';
+                  blank.textContent = '---------';
+                  docField.appendChild(blank);
+                };
+                resetOptions();
                 if (data.success && data.doctors && data.doctors.length > 0) {
                   let docFound = false;
                   data.doctors.forEach(doc => {
-                    html += `<option value="${doc.id}">${doc.full_name}</option>`;
+                    const opt = document.createElement('option');
+                    opt.value = doc.id;
+                    opt.textContent = doc.full_name;
+                    docField.appendChild(opt);
                     if (doc.id === currentSelected) docFound = true;
                   });
-                  docField.innerHTML = html;
 
                   if (docFound) {
                     docField.value = currentSelected;
@@ -587,7 +614,6 @@
                   }
                   docField.dispatchEvent(new Event('change'));
                 } else {
-                  docField.innerHTML = html;
                   docField.dispatchEvent(new Event('change'));
                 }
               })

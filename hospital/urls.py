@@ -39,6 +39,7 @@ urlpatterns = [
     path("dashboard/appointments/add/", views.backend_appointment_add, name="backend_appointment_add"),
     path("dashboard/appointments/<uuid:appt_id>/edit/", views.backend_appointment_edit, name="backend_appointment_edit"),
     path("dashboard/appointments/<uuid:appt_id>/delete/", views.backend_appointment_delete, name="backend_appointment_delete"),
+    path("dashboard/appointments/<uuid:appt_id>/ktp/", views.backend_appointment_ktp, name="backend_appointment_ktp"),
     
     # Custom Backend Lists
     path("dashboard/patients/", views.backend_patient_list, name="backend_patient_list"),

@@ -6,10 +6,9 @@ services:
     container_name: rsg_mysql
     restart: always
     environment:
-      MYSQL_DATABASE: rsgumato
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_USER: user
-      MYSQL_PASSWORD: password
+      MYSQL_DATABASE: ${DB_NAME:-rsgumato}
+      # Password diambil dari file .env (tidak di-commit). Lihat .env.example.
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Isi DB_PASSWORD di file .env}
     ports:
       - "3306:3306"
     volumes:
@@ -24,9 +23,9 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - DB_NAME=rsgumato
+      - DB_NAME=${DB_NAME:-rsgumato}
       - DB_USER=root
-      - DB_PASSWORD=root
+      - DB_PASSWORD=${DB_PASSWORD:?Isi DB_PASSWORD di file .env}
       - DB_HOST=db
       - DB_PORT=3306
       - DEBUG=1

@@ -35,7 +35,7 @@
     <p class="fw-semibold text-dark fs-6 mb-4" style="border-left:3px solid var(--brand);padding-left:1rem;">{{ news.excerpt }}</p>
     {% endif %}
 
-    {% for para in news.content|linebreaksbr|safe %}{{ para }}{% endfor %}
+    {# Konten di-escape otomatis oleh Django, lalu baris baru diubah menjadi <p>/<br>. Jangan pakai |safe. #}
     {{ news.content|linebreaks }}
 
     {% if news.content_image or news.content_image_url %}

@@ -4,6 +4,7 @@ from datetime import timedelta
 from django.contrib import messages
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.contrib.auth.decorators import user_passes_test
+from django.views.decorators.http import require_POST
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -490,6 +491,7 @@ def backend_dashboard(request):
     return render(request, "hospital/backend/dashboard.html", context)
 
 @staff_member_required
+@require_POST
 def backend_update_status(request, appt_id):
     """ Quick AJAX/POST view to update appointment statuses interactively """
     if request.method == "POST":
@@ -535,6 +537,7 @@ def backend_appointment_edit(request, appt_id):
     return render(request, "hospital/backend/appointment_form.html", {"form": form, "title": "Edit Janji Temu"})
 
 @staff_member_required
+@require_POST
 def backend_appointment_delete(request, appt_id):
     if request.method == "POST":
         try:
@@ -544,6 +547,31 @@ def backend_appointment_delete(request, appt_id):
         except Appointment.DoesNotExist:
             messages.error(request, "Janji temu tidak ditemukan.")
     return redirect("backend_dashboard")
+
+@staff_member_required
+def backend_appointment_ktp(request, appt_id):
+    """Tampilkan foto KTP hanya untuk staf yang login.
+
+    File di MEDIA_ROOT/ktp_photos/ TIDAK boleh disajikan langsung oleh web server;
+    akses selalu lewat view ini (dengan header no-store agar tidak di-cache).
+    """
+    try:
+        appt = Appointment.objects.get(id=appt_id)
+    except Appointment.DoesNotExist:
+        raise Http404
+    if not appt.ktp_photo:
+        raise Http404
+    try:
+        handle = appt.ktp_photo.open("rb")
+    except (FileNotFoundError, OSError):
+        raise Http404
+    ext = Path(appt.ktp_photo.name).suffix.lower()
+    content_type = "image/png" if ext == ".png" else "image/jpeg"
+    response = FileResponse(handle, content_type=content_type)
+    response["Content-Disposition"] = "inline"
+    response["Cache-Control"] = "no-store, private"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 @staff_member_required
 def backend_patient_list(request):
@@ -694,6 +722,7 @@ def backend_doctor_edit(request, doctor_id):
     })
 
 @staff_member_required
+@require_POST
 def backend_doctor_delete(request, doctor_id):
     if request.method == "POST":
         try:
@@ -770,6 +799,7 @@ def backend_department_edit(request, dept_id):
 
 
 @staff_member_required
+@require_POST
 def backend_department_delete(request, dept_id):
     try:
         dept = Department.objects.get(id=dept_id)
@@ -918,13 +948,13 @@ def get_doctor_available_dates(request):
 
 # ── Facility CRUD ─────────────────────────────────────────────────────────
 
-@user_passes_test(lambda u: u.is_staff, login_url='/dashboard/login/')
+@staff_member_required
 def backend_facility_list(request):
     facilities = Facility.objects.all()
     return render(request, "hospital/backend/facility_list.html", {"facilities": facilities})
 
 
-@user_passes_test(lambda u: u.is_staff, login_url='/dashboard/login/')
+@staff_member_required
 def backend_facility_create(request):
     if request.method == "POST":
         form = BackendFacilityForm(request.POST, request.FILES)
@@ -939,7 +969,7 @@ def backend_facility_create(request):
     })
 
 
-@user_passes_test(lambda u: u.is_staff, login_url='/dashboard/login/')
+@staff_member_required
 def backend_facility_edit(request, facility_id):
     try:
         facility = Facility.objects.get(pk=facility_id)
@@ -959,7 +989,8 @@ def backend_facility_edit(request, facility_id):
     })
 
 
-@user_passes_test(lambda u: u.is_staff, login_url='/dashboard/login/')
+@staff_member_required
+@require_POST
 def backend_facility_delete(request, facility_id):
     try:
         facility = Facility.objects.get(pk=facility_id)
@@ -974,13 +1005,13 @@ def backend_facility_delete(request, facility_id):
 
 # ── Slide (Slideshow) CRUD ─────────────────────────────────────────────────
 
-@user_passes_test(lambda u: u.is_staff, login_url='/dashboard/login/')
+@staff_member_required
 def backend_slide_list(request):
     slides = Slide.objects.all()
     return render(request, "hospital/backend/slide_list.html", {"slides": slides})
 
 
-@user_passes_test(lambda u: u.is_staff, login_url='/dashboard/login/')
+@staff_member_required
 def backend_slide_create(request):
     if request.method == "POST":
         form = BackendSlideForm(request.POST, request.FILES)
@@ -993,7 +1024,7 @@ def backend_slide_create(request):
     return render(request, "hospital/backend/slide_form.html", {"form": form, "title": "Tambah Slide"})
 
 
-@user_passes_test(lambda u: u.is_staff, login_url='/dashboard/login/')
+@staff_member_required
 def backend_slide_edit(request, slide_id):
     try:
         slide = Slide.objects.get(pk=slide_id)
@@ -1011,7 +1042,8 @@ def backend_slide_edit(request, slide_id):
     return render(request, "hospital/backend/slide_form.html", {"form": form, "slide": slide, "title": "Edit Slide"})
 
 
-@user_passes_test(lambda u: u.is_staff, login_url='/dashboard/login/')
+@staff_member_required
+@require_POST
 def backend_slide_delete(request, slide_id):
     try:
         slide = Slide.objects.get(pk=slide_id)
@@ -1024,7 +1056,7 @@ def backend_slide_delete(request, slide_id):
     return redirect("backend_slide_list")
 
 
-@user_passes_test(lambda u: u.is_staff, login_url='/dashboard/login/')
+@staff_member_required
 def backend_slide_download(request, slide_id):
     import urllib.request as urlreq
     from django.http import HttpResponse
@@ -1150,6 +1182,7 @@ def backend_footer_section_edit(request, section_id):
 
 
 @staff_member_required
+@require_POST
 def backend_footer_section_delete(request, section_id):
     if request.method == "POST":
         try:
@@ -1205,6 +1238,7 @@ def backend_footer_link_edit(request, link_id):
 
 
 @staff_member_required
+@require_POST
 def backend_footer_link_delete(request, link_id):
     if request.method == "POST":
         try:
@@ -1262,6 +1296,7 @@ def backend_queue_list(request):
     })
 
 @staff_member_required
+@require_POST
 def backend_queue_assign(request, appt_id):
     """Assign queue number + update status via AJAX POST."""
     if request.method == "POST":
@@ -1293,6 +1328,13 @@ def queue_check(request):
     if request.GET.get('phone'):
         phone_query = request.GET.get('phone', '').strip()
         clean = ''.join(filter(str.isdigit, phone_query))
+        if len(clean) < 10:
+            # Cegah pencarian sebagian (mis. "08") yang membuka data pendaftaran orang lain.
+            return render(request, "hospital/queue_check.html", {
+                "result": [],
+                "phone_query": phone_query,
+                "phone_error": "Masukkan nomor HP lengkap (minimal 10 angka).",
+            })
         appts = Appointment.objects.filter(
             status__in=['requested', 'confirmed', 'completed']
         ).filter(
@@ -1354,6 +1396,7 @@ def backend_news_edit(request, news_id):
     return render(request, "hospital/backend/news_form.html", {"form": form, "news": item, "title": f"Edit: {item.title}"})
 
 @staff_member_required
+@require_POST
 def backend_news_delete(request, news_id):
     if request.method == "POST":
         try:
@@ -1416,6 +1459,7 @@ def backend_mcu_package_edit(request, package_id):
     })
 
 @staff_member_required
+@require_POST
 def backend_mcu_package_delete(request, package_id):
     if request.method == "POST":
         try:
@@ -1485,6 +1529,7 @@ def backend_partner_edit(request, partner_id):
     })
 
 @staff_member_required
+@require_POST
 def backend_partner_delete(request, partner_id):
     if request.method == "POST":
         try:
@@ -1543,6 +1588,7 @@ def backend_article_edit(request, article_id):
     return render(request, "hospital/backend/article_form.html", {"form": form, "article": article, "title": f"Edit: {article.title}"})
 
 @staff_member_required
+@require_POST
 def backend_article_delete(request, article_id):
     if request.method == "POST":
         try:

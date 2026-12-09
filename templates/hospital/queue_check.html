@@ -280,6 +280,8 @@
         <a href="javascript:location.reload()">Perbarui sekarang</a>
       </p>
 
+    {% elif phone_error %}
+      <div class="alert alert-warning text-center">{{ phone_error }}</div>
     {% else %}
       <div class="text-center py-5">
         <i class="bi bi-search" style="font-size:2.8rem;color:#cbd5e1;display:block;margin-bottom:1rem;"></i>

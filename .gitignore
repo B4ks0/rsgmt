@@ -17,3 +17,13 @@ hospital-notif.mp3
 
 # Personal / unrelated documents
 *.docx
+
+# Data pribadi / sensitif — jangan pernah di-commit
+media/
+ktp_photos/
+KTP-OCR-SAMPLE/
+*.sqlite3
+*.sql
+*_backup*.json
+.env.*
+!.env.example
