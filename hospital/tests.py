@@ -11,7 +11,7 @@ from django.urls import reverse
 from PIL import Image
 
 from .forms import AppointmentForm, BackendSlideForm, validate_image_upload
-from .models import Appointment, Department, Doctor, DoctorSchedule, News, ScheduleException
+from .models import Appointment, Department, Doctor, DoctorSchedule, News, ScheduleException, Slide
 
 # Saat DEBUG=False, settings mengaktifkan SECURE_SSL_REDIRECT; matikan untuk test client (HTTP).
 NO_SSL_REDIRECT = override_settings(SECURE_SSL_REDIRECT=False)
@@ -260,3 +260,62 @@ class QueueCheckPrivacyTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["result"], [])
         self.assertNotContains(response, "Dummy")
+
+
+@NO_SSL_REDIRECT
+class LogoutTests(TestCase):
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user("staf", password="x-Staff-123", is_staff=True)
+        self.client.force_login(self.staff)
+
+    def test_logout_rejects_get_and_keeps_session(self):
+        response = self.client.get(reverse("backend_logout"))
+        self.assertEqual(response.status_code, 405)
+        self.assertEqual(self.client.get(reverse("backend_dashboard")).status_code, 200)
+
+    def test_logout_via_post_ends_session(self):
+        response = self.client.post(reverse("backend_logout"))
+        self.assertRedirects(response, reverse("backend_login"), fetch_redirect_response=False)
+        self.assertEqual(self.client.get(reverse("backend_dashboard")).status_code, 302)
+
+    def test_dashboard_logout_is_a_csrf_protected_form(self):
+        html = self.client.get(reverse("backend_dashboard")).content.decode()
+        self.assertIn('action="%s"' % reverse("backend_logout"), html)
+        self.assertIn("csrfmiddlewaretoken", html)
+        self.assertNotIn('href="%s"' % reverse("backend_logout"), html)
+
+
+@NO_SSL_REDIRECT
+class SlideDownloadTests(TestCase):
+    def setUp(self):
+        self.media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.media, ignore_errors=True)
+        self.override = override_settings(MEDIA_ROOT=self.media)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        staff = get_user_model().objects.create_user("staf", password="x-Staff-123", is_staff=True)
+        self.client.force_login(staff)
+
+    def _download(self, slide):
+        return self.client.get(reverse("backend_slide_download", args=[slide.pk]))
+
+    def test_downloads_uploaded_slide_image(self):
+        slide = Slide.objects.create(order=0)
+        slide.image.save("banner.png", SimpleUploadedFile("banner.png", _image_bytes("PNG")))
+        response = self._download(slide)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "image/png")
+        self.assertIn("attachment", response["Content-Disposition"])
+        response.close()
+
+    def test_rejects_external_url(self):
+        slide = Slide.objects.create(order=0, image_url="http://169.254.169.254/latest/meta-data/")
+        self.assertEqual(self._download(slide).status_code, 404)
+
+    def test_rejects_files_outside_slides_storage(self):
+        for name in ["news/other.png", "slides/../../outside.png", "/etc/passwd"]:
+            with self.subTest(name=name):
+                slide = Slide.objects.create(order=0)
+                Slide.objects.filter(pk=slide.pk).update(image=name)
+                slide.refresh_from_db()
+                self.assertEqual(self._download(slide).status_code, 404)

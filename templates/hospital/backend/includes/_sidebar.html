@@ -100,9 +100,12 @@
 
     <!-- Spacer + Logout -->
     <div class="mt-auto pt-3" style="border-top:1px solid rgba(255,255,255,0.08);">
-      <a href="{% url 'backend_logout' %}" class="sidebar-logout">
-        <i class="bi bi-box-arrow-left me-2"></i> Logout
-      </a>
+      <form method="post" action="{% url 'backend_logout' %}" class="m-0">
+        {% csrf_token %}
+        <button type="submit" class="sidebar-logout">
+          <i class="bi bi-box-arrow-left me-2"></i> Logout
+        </button>
+      </form>
     </div>
 
   </nav>
@@ -133,6 +136,10 @@
     text-transform: uppercase;
   }
   .sidebar-logout {
+    background: none;
+    border: 0;
+    width: calc(100% - 15px);
+    text-align: left;
     color: #f87171 !important;
     padding: 10px 20px;
     display: block;

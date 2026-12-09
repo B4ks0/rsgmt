@@ -95,6 +95,16 @@ DATABASES = {
     }
 }
 
+# Khusus pengujian/CI: DJANGO_TEST_SQLITE=1 memakai SQLite di memori, jadi tes tidak butuh MySQL.
+# Tanpa variabel ini (produksi/pengembangan biasa) konfigurasi MySQL di atas tetap dipakai.
+if os.environ.get('DJANGO_TEST_SQLITE', '').lower() in ('1', 'true', 'yes'):
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': ':memory:',
+        }
+    }
+
 # ============================================================================
 # PASSWORD VALIDATION
 # ============================================================================

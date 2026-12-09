@@ -6,7 +6,7 @@ from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.contrib.auth.decorators import user_passes_test
 from django.views.decorators.http import require_POST
 from django.contrib.auth.forms import AuthenticationForm
-from django.core.exceptions import ValidationError
+from django.core.exceptions import SuspiciousFileOperation, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
@@ -413,6 +413,7 @@ def backend_login(request):
         form = AuthenticationForm()
     return render(request, "hospital/backend/login.html", {"form": form})
 
+@require_POST
 def backend_logout(request):
     auth_logout(request)
     messages.info(request, "Anda telah berhasil logout.")
@@ -1058,36 +1059,38 @@ def backend_slide_delete(request, slide_id):
 
 @staff_member_required
 def backend_slide_download(request, slide_id):
-    import urllib.request as urlreq
-    from django.http import HttpResponse
+    """Unduh gambar slide yang tersimpan di storage slideshow aplikasi (MEDIA_ROOT/slides/).
+
+    URL eksternal (image_url) dan path di luar folder slides/ ditolak, supaya view ini
+    tidak bisa dipakai untuk mengambil URL sembarang (SSRF) atau membaca file lain di server.
+    """
+    from django.conf import settings
     try:
         slide = Slide.objects.get(pk=slide_id)
     except Slide.DoesNotExist:
         raise Http404
-    if slide.image:
-        file_path = slide.image.path
-        ext = Path(file_path).suffix.lower() or '.png'
-        filename = f"slide-{slide.pk}{ext}"
-        response = FileResponse(open(file_path, 'rb'), content_type='image/png', as_attachment=True)
-        response['Content-Disposition'] = f'attachment; filename="{filename}"'
-        return response
-    elif slide.image_url:
-        try:
-            with urlreq.urlopen(slide.image_url, timeout=10) as r:
-                data = r.read()
-                content_type = r.headers.get('Content-Type', 'image/jpeg')
-        except Exception:
-            raise Http404("Gambar tidak bisa diunduh.")
-        ext = '.jpg'
-        if 'png' in content_type:
-            ext = '.png'
-        elif 'webp' in content_type:
-            ext = '.webp'
-        filename = f"slide-{slide.pk}{ext}"
-        response = HttpResponse(data, content_type=content_type)
-        response['Content-Disposition'] = f'attachment; filename="{filename}"'
-        return response
-    raise Http404("Slide tidak memiliki gambar.")
+    if not slide.image:
+        raise Http404("Hanya gambar slide yang diunggah ke aplikasi yang bisa diunduh.")
+    name = slide.image.name or ""
+    if not name.startswith("slides/"):
+        raise Http404("Gambar di luar storage slideshow.")
+    slides_root = (Path(settings.MEDIA_ROOT) / "slides").resolve()
+    try:
+        file_path = Path(slide.image.path).resolve()
+    except (NotImplementedError, ValueError, SuspiciousFileOperation):
+        raise Http404
+    if not file_path.is_relative_to(slides_root) or not file_path.is_file():
+        raise Http404("Gambar di luar storage slideshow.")
+    ext = file_path.suffix.lower()
+    content_type = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}.get(ext)
+    if content_type is None:
+        raise Http404("Format gambar tidak didukung.")
+    return FileResponse(
+        file_path.open("rb"),
+        content_type=content_type,
+        as_attachment=True,
+        filename=f"slide-{slide.pk}{ext}",
+    )
 
 
 # Homepage artikel pilihan
